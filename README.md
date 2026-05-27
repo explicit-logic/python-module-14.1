@@ -16,12 +16,13 @@ This repository contains a demo project created as part of my **DevOps studies**
 
 ## Prerequisites
 
-Run
+Install Python dependencies with [uv](https://docs.astral.sh/uv/):
+
 ```shell
 uv sync
 ```
 
-Create `~/.aws/credentials`:
+Configure AWS credentials at `~/.aws/credentials`:
 
 ```conf
 [default]
@@ -29,42 +30,45 @@ aws_access_key_id = AKIA...
 aws_secret_access_key = ...
 ```
 
-And `~/.aws/config`:
+And the default region at `~/.aws/config`:
 
 ```conf
 [default]
 region = us-east-1
 ```
 
-Create terraform vars file:
+Create a Terraform variables file from the provided example:
 
 ```sh
 cp terraform.tfvars.example terraform.tfvars
 ```
+
 ---
 
 ### Create EC2 Instances with Terraform
 
-1. Init terraform
+1. Initialize Terraform to download the required providers:
 
-```sh
-terraform init
-```
+   ```sh
+   terraform init
+   ```
 
+2. Review the execution plan and apply it:
 
-2. Apply terraform
-```sh
-terraform plan
-terraform apply --auto-approve
-```
+   ```sh
+   terraform plan
+   terraform apply --auto-approve
+   ```
 
 ![](./images/tf-apply.png)
 
 ![](./images/instances.png)
 
-### Write a Python script that fetches statuses of EC2 Instances and prints to the console
+### Fetch EC2 Instance Statuses with Python
 
-**Option 1**
+**Option 1 — basic instance state**
+
+Use `describe_instances` to list every instance along with its current state (`running`, `stopped`, `terminated`, etc.):
 
 ```python
 import boto3
@@ -78,21 +82,23 @@ for reservation in reservations['Reservations']:
     print(f"Instance {instance['InstanceId']} is {instance['State']['Name']}")
 ```
 
-Run: [](./main.py)
+Run the script: [main.py](./main.py)
 
 ![](./images/instances-status.png)
 
-Remove `third instance` from `main.tf` and run:
+To verify that the script reflects infrastructure changes, remove the third instance from [main.tf](./main.tf) and re-apply:
 
 ```sh
 terraform apply --auto-approve
 ```
 
-Then run python again: [](./main.py)
+Then run the script again: [main.py](./main.py)
 
 ![](./images/remove-instance.png)
 
-**Option 2 (extended status)**
+**Option 2 — extended status checks**
+
+`describe_instance_status` returns the lifecycle state together with the EC2 system and instance reachability checks, giving a more complete view of instance health:
 
 ```python
 import boto3
@@ -109,14 +115,15 @@ for status in statuses['InstanceStatuses']:
 
 ![](./images/extended-status.png)
 
+### Continuously Monitor EC2 Status on a Schedule
 
-### Extend the Python script to continuously check the status of EC2 Instances in a specific interval
+Make sure the `schedule` module is installed:
 
-Run to install `schedule` module:
 ```sh
 uv sync
 ```
 
+The script below polls every 5 seconds and prints the state and both reachability checks for each instance. Passing `IncludeAllInstances=True` ensures stopped instances are reported as well:
 
 ```python
 import boto3
@@ -134,7 +141,7 @@ def check_instance_status():
     sys_status = status['SystemStatus']['Status']
     state = status['InstanceState']['Name']
     print(f"Instance {status['InstanceId']} is {state} with instance status is {ins_status} and system status {sys_status}")
-  
+
   print("###############################\n")
 
 
@@ -145,7 +152,7 @@ while True:
   time.sleep(1)
 ```
 
-Destroy instances:
+Once you are done, tear down the infrastructure to avoid unnecessary AWS charges:
 
 ```sh
 terraform destroy
